@@ -4,6 +4,7 @@ Pure Voltage - testi delle canzoni con Qwen3-ASR (al posto di Whisper, che resta
 Gira nell'ambiente separato /opt/qwen (librerie più nuove), lanciato da handler.py:
     /opt/qwen/bin/python /testi.py richiesta.json risposta.json
 richiesta: {"audio": "voce.wav", "language": "it" | "" }
+          (lingua vuota: la riconosce prima su 3 punti della voce e la usa per tutto il brano)
 risposta:  {"language": "it", "segments": [{s, e, text, words: [{w, s, e}]}], "engine": ..., "models": ...}
           (stesso formato di Whisper: l'app non cambia)
 
@@ -79,6 +80,35 @@ def pieces(x, lo=120, hi=170):
     return out
 
 
+def guess_lang(model, x):
+    """Se l'app non sa la lingua: ascolto 3 punti dove la voce è più forte (25 s l'uno)
+    e scelgo UNA lingua per tutto il brano, così Qwen3 non la cambia da un pezzo all'altro."""
+    win = 25 * SR
+    if len(x) <= win:
+        spots = [(0, len(x))]
+    else:
+        e = np.sqrt((x[:len(x) // SR * SR].reshape(-1, SR) ** 2).mean(1))   # energia secondo per secondo
+        sc = np.convolve(e, np.ones(25), "valid")                            # voce in ogni finestra di 25 s
+        spots = []
+        for _ in range(3):
+            if not len(sc) or sc.max() <= 0:
+                break
+            k = int(np.argmax(sc))
+            spots.append((k * SR, min(len(x), k * SR + win)))
+            sc[max(0, k - 24):k + 25] = 0                                    # finestre che non si sovrappongono
+    res = model.transcribe(audio=[(x[a:b], SR) for a, b in spots], language=None, return_time_stamps=False)
+    votes = {}
+    for r in res:
+        ln = CODES.get(str(field(r, "language") or "").strip().lower())
+        n = len(str(field(r, "text") or "").split())
+        if ln and n:
+            votes[ln] = votes.get(ln, 0) + n
+    if not votes:
+        return None
+    best = max(votes, key=votes.get)
+    return best if votes[best] >= 0.6 * sum(votes.values()) else None
+
+
 def items(ts):
     """Le parole con i tempi, comunque la libreria le restituisca."""
     if ts is None:
@@ -140,6 +170,19 @@ def main(req_path, out_path):
         forced_aligner=os.path.join(d, AL_SUB), forced_aligner_kwargs=dict(dtype=dt, device_map="cuda:0"))
     x = load_audio(req["audio"])
     parts = pieces(x)
+    how = "app" if code else "auto"
+    if not code:
+        say("Riconosco la lingua del brano")
+        try:
+            code = guess_lang(model, x)
+        except Exception as e:  # se non riesce, si fa come prima (lingua decisa pezzo per pezzo)
+            print("lingua non riconosciuta:", e, flush=True)
+            code = None
+        if code:
+            how = "riconosciuta"
+            say("Lingua del brano: " + {"it": "italiano", "en": "inglese", "es": "spagnolo", "fr": "francese", "de": "tedesco",
+                                        "pt": "portoghese", "ru": "russo", "ja": "giapponese", "ko": "coreano",
+                                        "zh": "cinese", "yue": "cantonese"}[code])
     lang = LANGS[code] if code else None
     res = model.transcribe(audio=[(x[a:b], SR) for a, b in parts],
                            language=[lang] * len(parts) if lang else None, return_time_stamps=True)
@@ -169,7 +212,7 @@ def main(req_path, out_path):
     words.sort(key=lambda w: w["s"])
     if not code and found:
         code = CODES.get(max(found, key=found.get), None)
-    out = {"language": code, "segments": lines(words), "engine": "qwen3-asr-1.7b", "models": origin,
+    out = {"language": code, "segments": lines(words), "engine": "qwen3-asr-1.7b", "models": origin, "lang_from": how,
            "seconds": round(time.time() - t0, 1)}
     json.dump(out, open(out_path, "w"), ensure_ascii=False)
 
