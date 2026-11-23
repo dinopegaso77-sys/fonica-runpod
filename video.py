@@ -134,8 +134,9 @@ def hexrgb(h, a=1.0):
 # ----------------------------------------------------------------------------- caratteri
 def font(kind, size):
     from PIL import ImageFont
-    cand = {"lyr": [("JosefinSans.ttf", "Bold"), ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", None)],
-            "title": [("Figtree.ttf", "SemiBold"), ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", None)],
+    # Inter, lo stesso carattere dell'app (licenza SIL OFL); se manca, quelli di prima
+    cand = {"lyr": [("Inter.ttf", "Bold"), ("JosefinSans.ttf", "Bold"), ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", None)],
+            "title": [("Inter.ttf", "SemiBold"), ("Figtree.ttf", "SemiBold"), ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", None)],
             "dots": [("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", None)]}[kind]
     for path, var in cand:
         p = path if path.startswith("/") else os.path.join(FONT_DIR, path)
@@ -762,6 +763,43 @@ def render_chunk(a):
 
 
 # ----------------------------------------------------------------------------- lavoro completo
+def has_audio(path):
+    try:
+        return bool(run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", path]).strip())
+    except Exception:
+        return False
+
+
+def video_size(path):
+    out = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", path])
+    w, h = out.strip().split("\n")[0].split("x")[:2]
+    return int(w), int(h)
+
+
+def add_bookends(res, intro, outro, fps, work):
+    """Apertura (foto e presentazione) prima del video e chiusura (logo) dopo.
+    Le due clip le prepara l'app sul dispositivo; qui si mettono nello stesso formato e si uniscono."""
+    W, H = video_size(res)
+    clips = [c for c in (intro, res, outro) if c]
+    args, fl, names = [], [], []
+    for i, c in enumerate(clips):
+        args += ["-i", c]
+        d = duration(c)
+        fl.append("[%d:v]scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=black,"
+                  "setsar=1,fps=%s,format=yuv420p,trim=duration=%.3f,setpts=PTS-STARTPTS[v%d]" % (i, W, H, W, H, fps, d, i))
+        if has_audio(c):
+            fl.append("[%d:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration=%.3f,apad=whole_dur=%.3f,asetpts=PTS-STARTPTS[a%d]" % (i, d, d, i))
+        else:
+            fl.append("anullsrc=r=48000:cl=stereo,atrim=duration=%.3f[a%d]" % (d, i))
+        names.append("[v%d][a%d]" % (i, i))
+    fl.append("".join(names) + "concat=n=%d:v=1:a=1[v][a]" % len(clips))
+    out = os.path.join(work, "finale_completo.mp4")
+    run(["ffmpeg", "-y", "-v", "error"] + args + ["-filter_complex", ";".join(fl), "-map", "[v]", "-map", "[a]",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out])
+    return out
+
+
 def video_job(job, inp, progress=lambda m: None):
     t0 = time.time()
     work = tempfile.mkdtemp()
@@ -812,6 +850,11 @@ def video_job(job, inp, progress=lambda m: None):
             progress("Unisco le parti e l'audio")
             run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-i", aud, "-map", "0:v", "-map", "1:a",
                  "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", "%.3f" % dur, "-movflags", "+faststart", res])
+        if inp.get("intro_url") or inp.get("outro_url"):
+            progress("Aggiungo apertura e chiusura")
+            intro = download(inp["intro_url"], os.path.join(work, "apertura.bin")) if inp.get("intro_url") else None
+            outro = download(inp["outro_url"], os.path.join(work, "chiusura.bin")) if inp.get("outro_url") else None
+            res = add_bookends(res, intro, outro, fps, work)
         progress("Carico il video finito nel cloud")
         upload(inp["out_url"], res)
         info = {"ok": True, "seconds": round(time.time() - t0, 1), "size": os.path.getsize(res)}
