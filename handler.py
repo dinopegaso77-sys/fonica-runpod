@@ -648,6 +648,37 @@ def handler(job):
         weight = {"vocals": 1.3, "bass": 1.2, "guitar": 1.15, "drums": .9, "piano": .8, "other": .8}
         names = [os.path.splitext(os.path.basename(w))[0] for w in wavs]
         wsum = sum(weight.get(k, .8) for k in names) or 1
+        # se l'app manda gli indirizzi del suo cloud R2, le tracce vanno lì direttamente (qualità piena):
+        # al telefono torna solo un elenco di poche righe, così il salvataggio dura pochi secondi
+        put = inp.get("put") or {}
+        if put:
+            import urllib.request
+            runpod.serverless.progress_update(job, "Salvo le tracce nel cloud")
+            up, res, brs = {}, {}, {}
+            for w, k in zip(wavs, names):
+                br = int(max(96, min(256, first * (1.0 if weight.get(k, .8) >= 1 else .85))))
+                brs[k] = br
+                m = os.path.join(work, f"{k}.m4a")
+                run(["ffmpeg", "-y", "-loglevel", "error", "-i", w, "-c:a", "aac", "-b:a", f"{br}k", m])
+                with open(m, "rb") as fh:
+                    data = fh.read()
+                url = put.get(k)
+                if url:
+                    for tent in range(3):
+                        try:
+                            rq = urllib.request.Request(url, data=data, method="PUT", headers={"Content-Type": "audio/mp4"})
+                            with urllib.request.urlopen(rq, timeout=180) as r:
+                                r.read()
+                            up[k] = {"name": f"{k}.m4a", "size": len(data), "bitrate": br}
+                            break
+                        except Exception as e:
+                            print("R2 PUT", k, tent, repr(e)[-300:], flush=True)
+                            time.sleep(2 + tent * 3)
+                if k not in up:  # il cloud non ha risposto: questa traccia torna all'app come prima
+                    res[k] = base64.b64encode(data).decode()
+            return {"stems": res, "r2": up, "format": "m4a", "bitrate": max(brs.values()), "model": model, "gpu": gpu,
+                    "note": note, "dropped": dropped, "lyrics": lyrics, "singers": sing,
+                    "seconds": round(time.time() - t0, 1)}
         total_kbps = LIMIT * .75 / (dur * 125) * .96  # caratteri base64 -> byte -> kbps disponibili
         scale = 1.0
         for _ in range(6):
