@@ -31,6 +31,13 @@ RUN python -m venv --system-site-packages /opt/qwen \
 RUN PIP_CONSTRAINT=/vincoli-qwen.txt /opt/qwen/bin/pip install --no-cache-dir "bs-roformer-infer==0.1.5" \
     || echo "ATTENZIONE: separatore nuovo non installato, resta Demucs"
 
+# note del piano (tablatura del piano): Basic Pitch di Spotify (Apache-2.0) in un ambiente separato /opt/bp,
+# così le sue librerie non cambiano quelle del worker. Se non si installa, la costruzione continua (il resto funziona).
+RUN python -m venv /opt/bp \
+    && (PIP_CONSTRAINT= /opt/bp/bin/pip install --no-cache-dir "basic-pitch==0.4.0" "onnxruntime==1.19.2" \
+        && /opt/bp/bin/python -c "from basic_pitch import ICASSP_2022_MODEL_PATH; from basic_pitch.inference import Model; Model(ICASSP_2022_MODEL_PATH); print('basic pitch ok', ICASSP_2022_MODEL_PATH)" \
+        || echo "ATTENZIONE: Basic Pitch non installato, la tablatura del piano resta quella fatta nell'app")
+
 # scarica i modelli dentro l'immagine, così ogni avvio è più rapido
 RUN python -c "from demucs.pretrained import get_model; [get_model(n) for n in ('htdemucs','htdemucs_6s','htdemucs_ft')]"
 RUN python -c "import whisper; whisper.load_model('turbo', device='cpu')"
@@ -51,6 +58,7 @@ COPY tone.py /tone.py
 COPY testi.py /testi.py
 COPY copia.py /copia.py
 COPY separa.py /separa.py
+COPY piano.py /piano.py
 COPY handler.py /handler.py
 
 # controllo finale: se una libreria non si carica, la costruzione si ferma qui e RunPod non riceve un worker guasto
@@ -59,5 +67,5 @@ RUN python -c "import numpy, scipy, torch, torchaudio, demucs, whisper, soundfil
     && /opt/qwen/bin/python -c "import torch, transformers, huggingface_hub, qwen_asr; from qwen_asr import Qwen3ASRModel; print('qwen ok', 'torch', torch.__version__, 'transformers', transformers.__version__, 'hub', huggingface_hub.__version__)" \
     && python -c "import huggingface_hub, speechbrain; print('sistema ok', 'hub', huggingface_hub.__version__)" \
     && (/opt/qwen/bin/python -c "import bs_roformer; print('separatore nuovo ok')" && /opt/qwen/bin/bs-roformer-infer --help | head -40 || echo "separatore nuovo assente: si usa Demucs") \
-    && cd / && python -c "import ast; [ast.parse(open(f).read()) for f in ('/handler.py', '/testi.py', '/copia.py', '/separa.py')]; import tone, video; print('worker ok')"
+    && cd / && python -c "import ast; [ast.parse(open(f).read()) for f in ('/handler.py', '/testi.py', '/copia.py', '/separa.py', '/piano.py')]; import tone, video; print('worker ok')"
 CMD ["python", "-u", "/handler.py"]

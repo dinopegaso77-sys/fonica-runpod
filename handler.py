@@ -9,6 +9,10 @@ Due modi d'uso:
    -> {"stems": {"vocals": "<m4a base64>", ...}, "format": "m4a", "bitrate": 128,
        "lyrics": {...} | null, "seconds": 41.2}
 
+3) Note del piano (tablatura del piano) con Basic Pitch
+   {"input": {"mode": "piano", "audio_b64": "<traccia del piano>", "filename": "piano.mp3"}}
+   -> {"piano": {"notes": [[inizio, fine, nota MIDI, forza], ...]}, "seconds": 9.1}
+
 2) Solo trascrizione (la voce è già separata)
    {"input": {"mode": "transcribe", "audio_b64": "<wav 16 kHz mono>", "language": "", "prompt": ""}}
    -> {"lyrics": {...}, "seconds": 12.3}
@@ -300,6 +304,27 @@ def venv_run(script, payload, progress=None, env=None, timeout=1500):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def piano_notes(src, work):
+    """Note della traccia del piano: Basic Pitch nell'ambiente /opt/bp (se manca, lo dice)."""
+    import json
+    py = "/opt/bp/bin/python"
+    if not os.path.exists(py) or not os.path.exists("/piano.py"):
+        return {"error": "Basic Pitch non installato"}
+    wav = os.path.join(work, "piano.wav")
+    try:
+        run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "22050", wav])
+        out = os.path.join(work, "piano.json")
+        r = subprocess.run([py, "/piano.py", wav, out], capture_output=True, text=True, timeout=900)
+        if r.returncode != 0 or not os.path.exists(out):
+            return {"error": "Basic Pitch: " + ((r.stderr or r.stdout or "errore").strip().splitlines() or ["errore"])[-1][:300]}
+        with open(out) as f:
+            return json.load(f)
+    except subprocess.TimeoutExpired:
+        return {"error": "Basic Pitch: tempo scaduto"}
+    except Exception as e:
+        return {"error": "Basic Pitch: " + str(e)[:300]}
+
+
 def transcribe(path, language=None, prompt=None, progress=None, engine=None):
     """Testo dalla voce: prima Qwen3-ASR (più preciso sul canto); se non va, Whisper come sempre."""
     note = None
@@ -471,6 +496,11 @@ def handler(job):
         if inp.get("mode") == "transcribe":
             runpod.serverless.progress_update(job, "Trascrivo il testo dalla voce")
             return {"lyrics": transcribe(src, lang, prompt, prog, inp.get("asr")), "seconds": round(time.time() - t0, 1)}
+
+        # --- note del piano (tablatura del piano) con Basic Pitch, in un ambiente separato ---
+        if inp.get("mode") == "piano":
+            runpod.serverless.progress_update(job, "Trovo le note del piano")
+            return {"piano": piano_notes(src, work), "seconds": round(time.time() - t0, 1)}
 
         # --- chi canta: riconosce le due voci dei duetti ---
         if inp.get("mode") == "voices":
