@@ -36,8 +36,8 @@
   "t": "Sala prove. Solo sul computer. Registra la band con la scheda audio: ogni musicista su una traccia, con amplificatori e pedali dal vivo in cuffia. Su telefono e tablet non c'è, perché lì il suono torna in cuffia con troppo ritardo."
  },
  {
-  "h": "da8468af",
-  "t": "Lezioni. Lezioni di chitarra e basso, dalle basi all'avanzato: note, scale, triadi, accordi ed esercizi per le dita, con il manico che suona, il metronomo e l'allenamento del giorno. Funzionano anche senza internet."
+  "h": "3dffc1e9",
+  "t": "Lezioni. Lezioni di chitarra, basso e batteria, dalle basi all'avanzato: note, scale, accordi, ritmi, fill ed esercizi per le mani, con il manico che suona, il metronomo e l'allenamento del giorno. Funzionano anche senza internet."
  },
  {
   "h": "029ce118",
@@ -588,8 +588,8 @@
   "t": "Lezioni. Si aprono con il pulsante Lezioni in alto. Sono ordinate dalla più facile alla più difficile, in 6 livelli: parti dalla prima e vai avanti con calma."
  },
  {
-  "h": "3d30c7ec",
-  "t": "Chitarra o basso. Scegli lo strumento: le lezioni e il manico cambiano di conseguenza."
+  "h": "cc6bc4c7",
+  "t": "Chitarra, basso o batteria. Scegli lo strumento: le lezioni, l'allenamento del giorno e i progressi sono separati per ognuno."
  },
  {
   "h": "429fbaef",
@@ -608,8 +608,16 @@
   "t": "Le scelte. Qui scegli la nota, la posizione, l'accordo o il dito di partenza. Con «Scritte» decidi cosa vedere nei pallini: le note, i gradi o le dita."
  },
  {
-  "h": "e2eed7fe",
-  "t": "Suona e metronomo. Premi Suona: l'app conta 4 battiti e poi suona, accendendo le note una alla volta. Con − e + cambi la velocità. Togli «Suona anche le note» per sentire solo il metronomo e suonare tu."
+  "h": "24048cc9",
+  "t": "Suona e metronomo. Premi Suona: l'app conta 4 battiti e poi suona, accendendo le note una alla volta. Con − e + cambi la velocità. Togli «Suona anche le note» per sentire solo il metronomo e suonare tu; togli «Metronomo» se non ti serve."
+ },
+ {
+  "h": "905f24ee",
+  "t": "La batteria. Per la batteria al posto del manico c'è una griglia: una riga per pezzo (charleston, rullante, cassa, tom, piatti) e un quadretto per ogni momento. Quadretto pieno = colpo. Durante Suona si accende la colonna di adesso. Tocca un quadretto per sentire il suono."
+ },
+ {
+  "h": "a400afdd",
+  "t": "Crea il tuo ritmo. Nell'ultima lezione della batteria inventi il tuo ritmo: tocca i quadretti per mettere e togliere i colpi. Hai 3 ritmi, che si salvano da soli; puoi anche partire da un ritmo delle lezioni."
  },
  {
   "h": "9ab99020",
