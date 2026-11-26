@@ -36,8 +36,8 @@
   "t": "Sala prove. Solo sul computer. Registra la band con la scheda audio: ogni musicista su una traccia, con amplificatori e pedali dal vivo in cuffia. Su telefono e tablet non c'è, perché lì il suono torna in cuffia con troppo ritardo."
  },
  {
-  "h": "3dffc1e9",
-  "t": "Lezioni. Lezioni di chitarra, basso e batteria, dalle basi all'avanzato: note, scale, accordi, ritmi, fill ed esercizi per le mani, con il manico che suona, il metronomo e l'allenamento del giorno. Funzionano anche senza internet."
+  "h": "bff8b5e7",
+  "t": "Lezioni. Lezioni di chitarra, basso, batteria e pianoforte, dalle basi all'avanzato: note, scale, accordi, ritmi, spartiti ed esercizi per le mani, con il manico che suona, il metronomo e l'allenamento del giorno. Funzionano anche senza internet."
  },
  {
   "h": "029ce118",
@@ -424,8 +424,8 @@
   "t": "Tablatura. Mostra o nasconde la tablatura, per avere tutto lo schermo per il testo."
  },
  {
-  "h": "2e53e523",
-  "t": "Microfono. Accende il microfono e, con una scheda audio, anche gli strumenti. Per ognuno scegli se sentirlo in cuffia, il volume e l'eco sulla voce."
+  "h": "8151da21",
+  "t": "Microfono. Accende il microfono e, con una scheda audio, anche gli strumenti (voce, chitarra, basso, piano e tastiere). Per ognuno scegli se sentirlo in cuffia, il volume e l'eco sulla voce. Con una scheda a 4 uscite, come la Behringer UMC404HD, le casse e le cuffie sono separate: alle casse vanno base, voce e strumenti per il pubblico, alle cuffie il tuo ascolto. Lo scambi con «Scambia casse e cuffie»."
  },
  {
   "h": "eb89926a",
@@ -588,8 +588,8 @@
   "t": "Lezioni. Si aprono con il pulsante Lezioni in alto. Sono ordinate dalla più facile alla più difficile, in 6 livelli: parti dalla prima e vai avanti con calma."
  },
  {
-  "h": "cc6bc4c7",
-  "t": "Chitarra, basso o batteria. Scegli lo strumento: le lezioni, l'allenamento del giorno e i progressi sono separati per ognuno."
+  "h": "60074098",
+  "t": "Chitarra, basso, batteria o piano. Scegli lo strumento: le lezioni, l'allenamento del giorno e i progressi sono separati per ognuno."
  },
  {
   "h": "429fbaef",
@@ -610,6 +610,14 @@
  {
   "h": "24048cc9",
   "t": "Suona e metronomo. Premi Suona: l'app conta 4 battiti e poi suona, accendendo le note una alla volta. Con − e + cambi la velocità. Togli «Suona anche le note» per sentire solo il metronomo e suonare tu; togli «Metronomo» se non ti serve."
+ },
+ {
+  "h": "6aa8e301",
+  "t": "Il piano. Per il piano c'è la tastiera: tocca un tasto per sentirlo. I numeri nei pallini sono le dita (1 pollice, 5 mignolo), celesti per la mano destra e verdi per la sinistra. Sopra c'è lo spartito, che si accende nota per nota mentre suona."
+ },
+ {
+  "h": "8b521c34",
+  "t": "Aspettami e tastiera MIDI. Con «Aspettami» l'app va avanti solo quando suoni la nota giusta, sul disegno o sulla tua tastiera. Se colleghi una tastiera MIDI con il cavo USB, i tasti che premi si accendono e l'app controlla se sono giusti."
  },
  {
   "h": "905f24ee",
@@ -1176,8 +1184,8 @@
   "t": "Il musicista. Ogni musicista ha il suo riquadro. Per esempio questo è Luca, alla chitarra."
  },
  {
-  "h": "a338327c",
-  "t": "Nome e strumento. Scrivi il nome e scegli lo strumento: voce, chitarra, basso o altro."
+  "h": "f4ee4fa1",
+  "t": "Nome e strumento. Scrivi il nome e scegli lo strumento: voce, chitarra, basso, piano e tastiere, o altro. Per il piano ci sono preset adatti: piano pulito, Rhodes con tremolo, organo, pad."
  },
  {
   "h": "50358978",
