@@ -615,16 +615,28 @@ def handler(job):
                     print("voci non riconosciute:", repr(e)[-500:], flush=True)
                     sing = {"error": str(e)[-300:]}
 
-        # tracce praticamente mute (per esempio il piano in un brano senza piano): non si inviano
+        # tracce praticamente mute (per esempio il piano in un brano senza piano): non si inviano.
+        # Si guarda secondo per secondo: se lo strumento suona davvero almeno 4 secondi (anche solo nell'intro
+        # o in un ritornello) la traccia resta; prima si faceva la media su tutto il brano e un piano
+        # presente solo in una parte veniva scartato.
         def silent(path):
             try:
                 import soundfile as sf
                 import numpy as np
-                d, _ = sf.read(path, dtype="float32")
-                return float(np.sqrt(np.mean(d * d))) < 0.003
+                d, sr = sf.read(path, dtype="float32")
+                if d.ndim > 1:
+                    d = d.mean(axis=1)
+                n = int(sr)
+                k = len(d) // n
+                if k < 1:
+                    return float(np.sqrt(np.mean(d * d))) < 0.003
+                r = np.sqrt(np.mean(d[:k * n].reshape(k, n) ** 2, axis=1))
+                return int((r > 0.01).sum()) < 4
             except Exception:
                 return False
-        wavs = [w for w in wavs if os.path.basename(w).startswith(("vocals", "bass", "drums", "other")) or not silent(w)]
+        dropped = [os.path.splitext(os.path.basename(w))[0] for w in wavs
+                   if not os.path.basename(w).startswith(("vocals", "bass", "drums", "other")) and silent(w)]
+        wavs = [w for w in wavs if os.path.splitext(os.path.basename(w))[0] not in dropped]
         runpod.serverless.progress_update(job, "Comprimo le tracce")
         first = int(inp.get("bitrate") or 128)
         # qualità adattata alla durata: le tracce più importanti (voce, basso, chitarra) hanno più qualità
@@ -656,7 +668,7 @@ def handler(job):
             return {"error": "brano troppo lungo per una sola richiesta (oltre 10 minuti circa): prova un file più corto"}
         br = max(brs.values())
         return {"stems": res, "format": "m4a", "bitrate": br, "model": model, "gpu": gpu, "note": note,
-                "lyrics": lyrics, "singers": sing, "seconds": round(time.time() - t0, 1)}
+                "dropped": dropped, "lyrics": lyrics, "singers": sing, "seconds": round(time.time() - t0, 1)}
     except Exception as e:  # il messaggio torna all'app
         print("ERRORE:", repr(e)[-3000:], flush=True)
         return {"error": str(e)[-700:]}
