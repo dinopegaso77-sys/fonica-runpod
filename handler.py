@@ -50,6 +50,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import urllib.request
 
 import runpod
 
@@ -479,7 +480,8 @@ def handler(job):
         return hfsync(job, inp)
     prog = lambda m: runpod.serverless.progress_update(job, m)
     data = inp.get("audio_b64")
-    if not data:
+    url = (inp.get("audio_url") or "").strip()
+    if not data and not url:
         return {"error": "manca il file audio"}
     lang = (inp.get("language") or "").strip() or None
     prompt = (inp.get("prompt") or "").strip()[:800] or None
@@ -489,8 +491,24 @@ def handler(job):
         name = os.path.basename(inp.get("filename") or "brano.mp3")
         ext = os.path.splitext(name)[1].lower() or ".mp3"
         src = os.path.join(work, "input" + ext)
-        with open(src, "wb") as f:
-            f.write(base64.b64decode(data))
+        if data:
+            with open(src, "wb") as f:
+                f.write(base64.b64decode(data))
+        else:
+            # il brano arriva dal cloud R2 dell'utente (indirizzo firmato a tempo): niente limite di grandezza
+            prog("Scarico il brano dal tuo cloud…")
+            err = None
+            for prova in range(3):
+                try:
+                    with urllib.request.urlopen(url, timeout=120) as r, open(src, "wb") as f:
+                        shutil.copyfileobj(r, f, 1 << 20)
+                    err = None
+                    break
+                except Exception as e:
+                    err = e
+                    time.sleep(2 + prova * 3)
+            if err or not os.path.getsize(src):
+                return {"error": "non riesco a scaricare il brano dal cloud: " + str(err or "file vuoto")}
 
         # --- solo trascrizione ---
         if inp.get("mode") == "transcribe":
@@ -652,7 +670,6 @@ def handler(job):
         # al telefono torna solo un elenco di poche righe, così il salvataggio dura pochi secondi
         put = inp.get("put") or {}
         if put:
-            import urllib.request
             runpod.serverless.progress_update(job, "Salvo le tracce nel cloud")
             up, res, brs = {}, {}, {}
             for w, k in zip(wavs, names):
