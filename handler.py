@@ -40,6 +40,11 @@ Due modi d'uso:
    -> {"shift": {"-1": {"vocals": "<m4a base64>", ...}, "1": {...}}, "format": "m4a", "seconds": 20.4}
    La voce mantiene il suo timbro (formanti conservate); ogni traccia esce con la stessa qualità con cui è arrivata.
 
+6) Affinare solo alcune tracce e dividere i cori
+   La separazione accetta "only": ["bass", "drums"] (si mandano solo quelle, le altre restano come erano nell'app)
+   e "cori": true (la voce diventa la voce principale e nasce "backing" con i cori).
+   {"input": {"mode": "cori", "audio_url": "<traccia della voce già separata>"}} → stems "vocals" (principale) e "backing" (cori)
+
 In caso di problemi: {"error": "messaggio"}
 """
 import base64
@@ -271,10 +276,11 @@ def gpu_name():
 
 
 QWEN_PY = "/opt/qwen/bin/python"
+KAR_PY = "/opt/kar/bin/python"  # ambiente separato del modello dei cori
 ASR_ENGINE = os.environ.get("ASR_ENGINE", "qwen")  # "whisper" per tornare sempre al vecchio modo
 
 
-def venv_run(script, payload, progress=None, env=None, timeout=1500):
+def venv_run(script, payload, progress=None, env=None, timeout=1500, py=None):
     """Lancia uno script nell'ambiente separato /opt/qwen; le righe «@@ ...» diventano avvisi per l'app."""
     import json
     import subprocess as sp
@@ -283,7 +289,7 @@ def venv_run(script, payload, progress=None, env=None, timeout=1500):
         req, out = os.path.join(work, "req.json"), os.path.join(work, "out.json")
         with open(req, "w") as fh:
             json.dump(payload, fh)
-        pr = sp.Popen([QWEN_PY, "-u", script, req, out], stdout=sp.PIPE, stderr=sp.STDOUT, text=True,
+        pr = sp.Popen([py or QWEN_PY, "-u", script, req, out], stdout=sp.PIPE, stderr=sp.STDOUT, text=True,
                       env=dict(os.environ, **(env or {})))
         t0, tail = time.time(), []
         for line in pr.stdout:
@@ -555,59 +561,84 @@ def handler(job):
                 return {"error": "voce troppo lunga per una sola richiesta"}
             return {"voice": b, "format": "flac", "gpu": gpu, "seconds": round(time.time() - t0, 1)}
 
-        # --- separazione ---
-        model = inp.get("model") or "htdemucs"
-        if model not in MODELS:
-            model = "htdemucs"
-        gpu = gpu_name()
-        print("Scheda video:", gpu, "- modello:", model, flush=True)
-        runpod.serverless.progress_update(job, "Separo le tracce sulla scheda video")
-        out = os.path.join(work, "out")
-        note = None
-        dev = "cuda" if gpu != "nessuna" else "cpu"
-        done = False
-        # 6 tracce: prima il separatore nuovo BS-RoFormer SW (chitarra e basso molto più puliti);
-        # se non va, Demucs come sempre
-        if model in ("htdemucs_6s", "mix6", "roformer") and dev == "cuda" and os.path.exists(QWEN_PY) \
-                and (inp.get("sep") or SEP_ENGINE) == "roformer":
-            try:
-                venv_run("/separa.py", {"audio": src, "out": os.path.join(out, "roformer")}, prog, timeout=1500)
-                mdir, model, done = "roformer", "bs_roformer_sw", True
-            except Exception as e:
-                note = "separatore nuovo non disponibile, usato Demucs: " + (str(e).strip().splitlines() or [""])[-1][-200:]
-                print(note, flush=True)
-                shutil.rmtree(os.path.join(out, "roformer"), ignore_errors=True)
-                runpod.serverless.progress_update(job, "Separo le tracce con Demucs")
-        if model == "roformer":
-            model = "mix6"
-        hybrid = model == "mix6" and not done
-        if not done:
-            mdir = "htdemucs_6s" if hybrid else model
-        base = ["python", "-m", "demucs", "-n", mdir, "-o", out, "--filename", "{stem}.{ext}"]
-        try:
+        # --- solo i cori: arriva la traccia della voce già separata, niente nuova separazione ---
+        solo_cori = inp.get("mode") == "cori"
+        if solo_cori:
+            gpu = gpu_name()
+            out, note, model, mdir = os.path.join(work, "out"), None, "cori", "vox"
+            os.makedirs(os.path.join(out, mdir), exist_ok=True)
+            run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-ac", "2", "-ar", "44100", os.path.join(out, mdir, "vocals.wav")])
+        else:
+            # --- separazione ---
+            model = inp.get("model") or "htdemucs"
+            if model not in MODELS:
+                model = "htdemucs"
+            gpu = gpu_name()
+            print("Scheda video:", gpu, "- modello:", model, flush=True)
+            runpod.serverless.progress_update(job, "Separo le tracce sulla scheda video")
+            out = os.path.join(work, "out")
+            note = None
+            dev = "cuda" if gpu != "nessuna" else "cpu"
+            done = False
+            # 6 tracce: prima il separatore nuovo BS-RoFormer SW (chitarra e basso molto più puliti);
+            # se non va, Demucs come sempre
+            if model in ("htdemucs_6s", "mix6", "roformer") and dev == "cuda" and os.path.exists(QWEN_PY) \
+                    and (inp.get("sep") or SEP_ENGINE) == "roformer":
+                try:
+                    venv_run("/separa.py", {"audio": src, "out": os.path.join(out, "roformer")}, prog, timeout=1500)
+                    mdir, model, done = "roformer", "bs_roformer_sw", True
+                except Exception as e:
+                    note = "separatore nuovo non disponibile, usato Demucs: " + (str(e).strip().splitlines() or [""])[-1][-200:]
+                    print(note, flush=True)
+                    shutil.rmtree(os.path.join(out, "roformer"), ignore_errors=True)
+                    runpod.serverless.progress_update(job, "Separo le tracce con Demucs")
+            if model == "roformer":
+                model = "mix6"
+            hybrid = model == "mix6" and not done
             if not done:
-                run(base + ["-d", dev, src])
-        except RuntimeError as e:
-            # se la scheda video dà problemi, riprova sul processore: più lento ma funziona
-            note = "scheda video %s non utilizzabile (%s): separato sul processore" % (gpu, str(e)[-200:])
-            print(note, flush=True)
-            runpod.serverless.progress_update(job, "La scheda video ha dato un errore: riprovo sul processore (più lento)")
-            shutil.rmtree(out, ignore_errors=True)
-            dev = "cpu"
-            run(base + ["-d", "cpu", "-j", str(max(1, (os.cpu_count() or 2) - 1)), src])
-        if hybrid:
-            # secondo passaggio con il modello più preciso: voce, basso e batteria più puliti
-            # (per esempio la cassa che resta nel basso); chitarra, piano e altro restano dal primo
-            runpod.serverless.progress_update(job, "Rifinisco voce, basso e batteria (secondo passaggio)")
+                mdir = "htdemucs_6s" if hybrid else model
+            base = ["python", "-m", "demucs", "-n", mdir, "-o", out, "--filename", "{stem}.{ext}"]
             try:
-                run(["python", "-m", "demucs", "-n", "htdemucs_ft", "-o", out, "--filename", "{stem}.{ext}", "-d", dev, src])
-                for k in ("vocals", "bass", "drums"):
-                    p2 = os.path.join(out, "htdemucs_ft", k + ".wav")
-                    if os.path.exists(p2):
-                        shutil.copyfile(p2, os.path.join(out, mdir, k + ".wav"))
+                if not done:
+                    run(base + ["-d", dev, src])
             except RuntimeError as e:
-                note = (note + "; " if note else "") + "secondo passaggio non riuscito, restano le 6 tracce normali"
-                print("mix6:", str(e)[-300:], flush=True)
+                # se la scheda video dà problemi, riprova sul processore: più lento ma funziona
+                note = "scheda video %s non utilizzabile (%s): separato sul processore" % (gpu, str(e)[-200:])
+                print(note, flush=True)
+                runpod.serverless.progress_update(job, "La scheda video ha dato un errore: riprovo sul processore (più lento)")
+                shutil.rmtree(out, ignore_errors=True)
+                dev = "cpu"
+                run(base + ["-d", "cpu", "-j", str(max(1, (os.cpu_count() or 2) - 1)), src])
+            if hybrid:
+                # secondo passaggio con il modello più preciso: voce, basso e batteria più puliti
+                # (per esempio la cassa che resta nel basso); chitarra, piano e altro restano dal primo
+                runpod.serverless.progress_update(job, "Rifinisco voce, basso e batteria (secondo passaggio)")
+                try:
+                    run(["python", "-m", "demucs", "-n", "htdemucs_ft", "-o", out, "--filename", "{stem}.{ext}", "-d", dev, src])
+                    for k in ("vocals", "bass", "drums"):
+                        p2 = os.path.join(out, "htdemucs_ft", k + ".wav")
+                        if os.path.exists(p2):
+                            shutil.copyfile(p2, os.path.join(out, mdir, k + ".wav"))
+                except RuntimeError as e:
+                    note = (note + "; " if note else "") + "secondo passaggio non riuscito, restano le 6 tracce normali"
+                    print("mix6:", str(e)[-300:], flush=True)
+        # --- voce principale e cori divisi (se l'app lo chiede): vocals.wav diventa la voce principale, backing.wav i cori ---
+        if (solo_cori or inp.get("cori")) and os.path.exists(os.path.join(out, mdir, "vocals.wav")):
+            if os.path.exists(KAR_PY) and gpu != "nessuna":
+                runpod.serverless.progress_update(job, "Divido la voce principale dai cori")
+                try:
+                    kr = venv_run("/cori.py", {"audio": os.path.join(out, mdir, "vocals.wav"), "out": os.path.join(work, "cori")},
+                                  prog, timeout=1500, py=KAR_PY)
+                    shutil.move(kr["lead"], os.path.join(out, mdir, "vocals.wav"))
+                    if kr.get("backing"):
+                        shutil.move(kr["backing"], os.path.join(out, mdir, "backing.wav"))
+                    else:
+                        note = (note + "; " if note else "") + "nessun coro trovato in questo brano"
+                except Exception as e:
+                    note = (note + "; " if note else "") + "cori non divisi: " + (str(e).strip().splitlines() or [""])[-1][-200:]
+                    print("cori:", repr(e)[-800:], flush=True)
+            else:
+                note = (note + "; " if note else "") + "cori non divisi: RunPod va aggiornato (New Release)"
         wavs = sorted(glob.glob(os.path.join(out, mdir, "*.wav")))
         if not wavs:
             return {"error": "Demucs non ha prodotto tracce"}
@@ -655,6 +686,12 @@ def handler(job):
         dropped = [os.path.splitext(os.path.basename(w))[0] for w in wavs
                    if not os.path.basename(w).startswith(("vocals", "bass", "drums", "other")) and silent(w)]
         wavs = [w for w in wavs if os.path.splitext(os.path.basename(w))[0] not in dropped]
+        # affinare solo alcune tracce: le altre non si mandano (né all'app né nel cloud), così restano quelle di prima
+        only = inp.get("only")
+        if isinstance(only, list) and only:
+            wavs = [w for w in wavs if os.path.splitext(os.path.basename(w))[0] in only]
+            if not wavs:
+                return {"error": "nessuna delle tracce scelte è uscita dalla separazione", "note": note}
         runpod.serverless.progress_update(job, "Comprimo le tracce")
         first = int(inp.get("bitrate") or 128)
         # qualità adattata alla durata: le tracce più importanti (voce, basso, chitarra) hanno più qualità
@@ -663,7 +700,7 @@ def handler(job):
             dur = max(1.0, sf.info(wavs[0]).duration)
         except Exception:
             dur = 300.0
-        weight = {"vocals": 1.3, "bass": 1.2, "guitar": 1.15, "drums": .9, "piano": .8, "other": .8}
+        weight = {"vocals": 1.3, "backing": 1.0, "bass": 1.2, "guitar": 1.15, "drums": .9, "piano": .8, "other": .8}
         names = [os.path.splitext(os.path.basename(w))[0] for w in wavs]
         wsum = sum(weight.get(k, .8) for k in names) or 1
         # se l'app manda gli indirizzi del suo cloud R2, le tracce vanno lì direttamente (qualità piena):

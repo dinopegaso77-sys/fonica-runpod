@@ -1,0 +1,5 @@
+# rooMusic - versioni per l'ambiente separato /opt/kar (voce principale e cori)
+# torch e torchaudio restano quelli del sistema (2.3.1): qui non si reinstallano
+torch==2.3.1
+torchaudio==2.3.1
+numpy<2

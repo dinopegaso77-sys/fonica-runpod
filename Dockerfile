@@ -31,6 +31,14 @@ RUN python -m venv --system-site-packages /opt/qwen \
 RUN PIP_CONSTRAINT=/vincoli-qwen.txt /opt/qwen/bin/pip install --no-cache-dir "bs-roformer-infer==0.1.5" \
     || echo "ATTENZIONE: separatore nuovo non installato, resta Demucs"
 
+# voce principale e cori divisi: Mel-RoFormer Karaoke in un ambiente separato /opt/kar (usa torch del sistema),
+# così il separatore delle 6 tracce e Qwen3 non cambiano. Se non si installa, la costruzione continua (i cori restano nella voce).
+COPY vincoli-kar.txt /vincoli-kar.txt
+RUN python -m venv --system-site-packages /opt/kar \
+    && (PIP_CONSTRAINT=/vincoli-kar.txt /opt/kar/bin/pip install --no-cache-dir "melband-roformer-infer==0.1.5" "huggingface_hub>=0.34,<1.0" hf_xet pyyaml \
+        && /opt/kar/bin/melband-roformer-infer --help > /dev/null && echo "modello dei cori ok" \
+        || (rm -rf /opt/kar && echo "ATTENZIONE: modello dei cori non installato, i cori restano dentro la voce"))
+
 # note del piano (tablatura del piano): Basic Pitch di Spotify (Apache-2.0) in un ambiente separato /opt/bp,
 # così le sue librerie non cambiano quelle del worker. Se non si installa, la costruzione continua (il resto funziona).
 RUN python -m venv /opt/bp \
@@ -58,6 +66,7 @@ COPY tone.py /tone.py
 COPY testi.py /testi.py
 COPY copia.py /copia.py
 COPY separa.py /separa.py
+COPY cori.py /cori.py
 COPY piano.py /piano.py
 COPY handler.py /handler.py
 
@@ -67,5 +76,5 @@ RUN python -c "import numpy, scipy, torch, torchaudio, demucs, whisper, soundfil
     && /opt/qwen/bin/python -c "import torch, transformers, huggingface_hub, qwen_asr; from qwen_asr import Qwen3ASRModel; print('qwen ok', 'torch', torch.__version__, 'transformers', transformers.__version__, 'hub', huggingface_hub.__version__)" \
     && python -c "import huggingface_hub, speechbrain; print('sistema ok', 'hub', huggingface_hub.__version__)" \
     && (/opt/qwen/bin/python -c "import bs_roformer; print('separatore nuovo ok')" && /opt/qwen/bin/bs-roformer-infer --help | head -40 || echo "separatore nuovo assente: si usa Demucs") \
-    && cd / && python -c "import ast; [ast.parse(open(f).read()) for f in ('/handler.py', '/testi.py', '/copia.py', '/separa.py', '/piano.py')]; import tone, video; print('worker ok')"
+    && cd / && python -c "import ast; [ast.parse(open(f).read()) for f in ('/handler.py', '/testi.py', '/copia.py', '/separa.py', '/piano.py', '/cori.py')]; import tone, video; print('worker ok')"
 CMD ["python", "-u", "/handler.py"]
