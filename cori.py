@@ -10,6 +10,11 @@ Il modello si cerca prima nella cartella Hugging Face di Pure Voltage (sottocart
 altrimenti si scarica dall'originale (circa 900 MB, una volta per worker acceso).
 Qualsiasi errore fa uscire con codice diverso da 0: handler.py lascia la voce com'era.
 """
+import os
+# l'immagine di RunPod ha numpy con Intel MKL, l'ambiente dei cori usa librerie con GNU OpenMP:
+# senza queste due righe si bloccano a vicenda («MKL_THREADING_LAYER=INTEL is incompatible with libgomp»)
+os.environ.setdefault("MKL_THREADING_LAYER", "GNU")
+os.environ.setdefault("MKL_SERVICE_FORCE_INTEL", "1")
 import glob
 import json
 import os
@@ -125,8 +130,9 @@ def main(req_path, out_path):
                    check=True, timeout=300)
     say("Divido la voce principale dai cori")
     exe = os.path.join(os.path.dirname(sys.executable), "melband-roformer-infer")
+    env = dict(os.environ, MKL_THREADING_LAYER="GNU", MKL_SERVICE_FORCE_INTEL="1")
     pr = subprocess.run([exe, "--config_path", cf, "--model_path", ck, "--input_folder", inp, "--store_dir", sto],
-                        capture_output=True, text=True, timeout=1500)
+                        capture_output=True, text=True, timeout=1500, env=env)
     print(pr.stdout[-3000:], pr.stderr[-3000:], flush=True)
     if pr.returncode != 0:
         raise RuntimeError("melband-roformer-infer: " + (pr.stderr or pr.stdout)[-800:])
