@@ -18,6 +18,7 @@ SOURCES = {
     "qwen3-asr-1.7b": "Qwen/Qwen3-ASR-1.7B",
     "qwen3-forcedaligner-0.6b": "Qwen/Qwen3-ForcedAligner-0.6B",
     "bs-roformer-sw": "enerjazzer/BS-ROFO-SW-Fixed",
+    "karaoke": "jarredou/aufr33-viperx-karaoke-melroformer-model",
 }
 
 README = """---
@@ -35,8 +36,9 @@ Copia dei modelli usati dal worker RunPod di Pure Voltage, senza modifiche.
 | `qwen3-asr-1.7b` | [Qwen/Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | Apache 2.0 |
 | `qwen3-forcedaligner-0.6b` | [Qwen/Qwen3-ForcedAligner-0.6B](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B) | Apache 2.0 |
 | `bs-roformer-sw` | BS-RoFormer SW di jarredou ([copia di enerjazzer](https://huggingface.co/enerjazzer/BS-ROFO-SW-Fixed)) | CC BY-NC-SA 4.0 (non commerciale) |
+| `karaoke` | Mel-RoFormer Karaoke di aufr33 e viperx ([jarredou](https://huggingface.co/jarredou/aufr33-viperx-karaoke-melroformer-model)) | vedi l'originale |
 
-Tutti i diritti restano agli autori originali (Qwen Team, Alibaba Cloud; jarredou).
+Tutti i diritti restano agli autori originali (Qwen Team, Alibaba Cloud; jarredou; aufr33 e viperx).
 """
 
 

@@ -36,9 +36,31 @@ def assets():
         if os.path.exists(ck) and os.path.exists(cf):
             return ck, cf
     say("Prima volta su questo worker: scarico il modello dei cori (circa un minuto)")
-    from huggingface_hub import hf_hub_download
     dst = os.path.join(LOCAL, SUB)
-    return hf_hub_download(SRC, CKPT, local_dir=dst), hf_hub_download(SRC, CONF, local_dir=dst)
+    os.makedirs(dst, exist_ok=True)
+    return scarica(CKPT, dst), scarica(CONF, dst)
+
+
+def scarica(nome, dst):
+    """il modello è pubblico: lo scarico SENZA chiave. Se su RunPod c'è una chiave Hugging Face valida solo
+    per la cartella di Pure Voltage, usarla qui farebbe rispondere «repository privato o riservato»"""
+    fin = os.path.join(dst, nome)
+    if os.path.exists(fin) and os.path.getsize(fin) > 0:
+        return fin
+    try:
+        from huggingface_hub import hf_hub_download
+        return hf_hub_download(SRC, nome, local_dir=dst, token=False)
+    except Exception as e:
+        print("hf_hub_download senza chiave non riuscito:", repr(e)[-400:], flush=True)
+    # ultima strada: lo scarico direttamente dall'indirizzo pubblico, senza nessuna chiave
+    import urllib.request
+    url = "https://huggingface.co/%s/resolve/main/%s" % (SRC, nome)
+    tmp = fin + ".part"
+    req = urllib.request.Request(url, headers={"User-Agent": "rooMusic-worker"})
+    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+        shutil.copyfileobj(r, f, 1 << 20)
+    os.replace(tmp, fin)
+    return fin
 
 
 def target_name(cf):
