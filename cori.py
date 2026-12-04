@@ -41,26 +41,48 @@ def assets():
     return scarica(CKPT, dst), scarica(CONF, dst)
 
 
+GH = "https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/"
+# dove prendere ogni file: prima GitHub (nessuna chiave, mai «non autorizzato»), poi Hugging Face
+FONTI = {
+    CKPT: [GH + CKPT, "https://huggingface.co/%s/resolve/main/%s" % (SRC, CKPT)],
+    CONF: [GH + "mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956_config.yaml",
+           "https://huggingface.co/%s/resolve/main/%s" % (SRC, CONF)],
+}
+# impronta del modello originale (dalla pagina di Hugging Face): se un file scaricato è diverso, non lo uso
+SHA = {CKPT: "1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813"}
+
+
 def scarica(nome, dst):
-    """il modello è pubblico: lo scarico SENZA chiave. Se su RunPod c'è una chiave Hugging Face valida solo
-    per la cartella di Pure Voltage, usarla qui farebbe rispondere «repository privato o riservato»"""
+    """scarica un file del modello senza chiavi; controlla l'impronta del modello"""
+    import hashlib
+    import urllib.request
     fin = os.path.join(dst, nome)
     if os.path.exists(fin) and os.path.getsize(fin) > 0:
         return fin
-    try:
-        from huggingface_hub import hf_hub_download
-        return hf_hub_download(SRC, nome, local_dir=dst, token=False)
-    except Exception as e:
-        print("hf_hub_download senza chiave non riuscito:", repr(e)[-400:], flush=True)
-    # ultima strada: lo scarico direttamente dall'indirizzo pubblico, senza nessuna chiave
-    import urllib.request
-    url = "https://huggingface.co/%s/resolve/main/%s" % (SRC, nome)
-    tmp = fin + ".part"
-    req = urllib.request.Request(url, headers={"User-Agent": "rooMusic-worker"})
-    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
-        shutil.copyfileobj(r, f, 1 << 20)
-    os.replace(tmp, fin)
-    return fin
+    errori = []
+    for url in FONTI[nome]:
+        tmp = fin + ".part"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "rooMusic-worker"})
+            h = hashlib.sha256()
+            with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+                while True:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    f.write(b)
+                    h.update(b)
+            if nome in SHA and h.hexdigest() != SHA[nome]:
+                raise RuntimeError("file diverso dall'originale")
+            os.replace(tmp, fin)
+            return fin
+        except Exception as e:
+            errori.append("%s: %s" % (url.split("/")[2], str(e)[:120]))
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    raise RuntimeError("modello dei cori non scaricato (" + "; ".join(errori) + ")")
 
 
 def target_name(cf):
