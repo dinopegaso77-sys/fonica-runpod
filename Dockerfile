@@ -42,7 +42,7 @@ RUN python -m venv --system-site-packages /opt/kar \
 # note del piano (tablatura del piano): Basic Pitch di Spotify (Apache-2.0) in un ambiente separato /opt/bp,
 # così le sue librerie non cambiano quelle del worker. Se non si installa, la costruzione continua (il resto funziona).
 RUN python -m venv /opt/bp \
-    && (PIP_CONSTRAINT= /opt/bp/bin/pip install --no-cache-dir "basic-pitch==0.4.0" "onnxruntime==1.19.2" \
+    && (PIP_CONSTRAINT= /opt/bp/bin/pip install --no-cache-dir "basic-pitch==0.4.0" "onnxruntime==1.19.2" "numpy<2" \
         && /opt/bp/bin/python -c "from basic_pitch import ICASSP_2022_MODEL_PATH; from basic_pitch.inference import Model; Model(ICASSP_2022_MODEL_PATH); print('basic pitch ok', ICASSP_2022_MODEL_PATH)" \
         || echo "ATTENZIONE: Basic Pitch non installato, la tablatura del piano resta quella fatta nell'app")
 
@@ -54,7 +54,8 @@ RUN python -c "from speechbrain.inference.speaker import EncoderClassifier; Enco
 # video finale: sfondo e trucco con MediaPipe (stessi modelli dell'app), disegno con OpenCV e Pillow
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 curl fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
-RUN pip install "numpy<2" "mediapipe==0.10.14" "jax<0.4.31" "jaxlib<0.4.31" "opencv-contrib-python<4.11" "opencv-python-headless<4.11" pillow
+# mediapipe 0.10.14 è stato tolto da PyPI (dicembre 2026): si prende la più vicina della stessa serie, che funziona ancora con numpy 1
+RUN pip install "numpy<2" "mediapipe>=0.10.15,<0.10.22" "jax<0.4.31" "jaxlib<0.4.31" "opencv-contrib-python<4.11" "opencv-python-headless<4.11" pillow
 RUN mkdir -p /models/mp /models/fonts \
     && curl -fsSL -o /models/mp/selfie_segmenter.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite \
     && curl -fsSL -o /models/mp/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task \
