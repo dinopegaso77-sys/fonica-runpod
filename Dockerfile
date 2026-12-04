@@ -60,6 +60,19 @@ RUN mkdir -p /models/mp /models/fonts \
     && curl -fsSL -o /models/mp/selfie_segmenter.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite \
     && curl -fsSL -o /models/mp/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task \
     && curl -fsSL -o /models/fonts/Inter.ttf "https://github.com/rsms/inter/raw/master/docs/font-files/InterVariable.ttf"
+# i due modelli grandi stanno DENTRO l'immagine: così nessun worker deve scaricarli da Hugging Face all'avvio
+# (da RunPod Hugging Face a volte risponde «non autorizzato» o va lentissimo). Se qui il download non riesce,
+# la costruzione continua e il worker li cerca come prima.
+RUN mkdir -p /models/pv/bs-roformer-sw /models/pv/karaoke \
+    && (curl -fsSL --retry 3 -o /models/pv/bs-roformer-sw/BS-Rofo-SW-Fixed.ckpt https://huggingface.co/enerjazzer/BS-ROFO-SW-Fixed/resolve/main/BS-Rofo-SW-Fixed.ckpt \
+        && curl -fsSL --retry 3 -o /models/pv/bs-roformer-sw/BS-Rofo-SW-Fixed.yaml https://huggingface.co/enerjazzer/BS-ROFO-SW-Fixed/resolve/main/BS-Rofo-SW-Fixed.yaml \
+        && echo "separatore nell'immagine ok" \
+        || (rm -rf /models/pv/bs-roformer-sw && echo "ATTENZIONE: separatore non incluso nell'immagine")) \
+    && (curl -fsSL --retry 3 -o /models/pv/karaoke/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt \
+        && echo "1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813  /models/pv/karaoke/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" | sha256sum -c - \
+        && curl -fsSL --retry 3 -o /models/pv/karaoke/config_mel_band_roformer_karaoke.yaml https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956_config.yaml \
+        && echo "modello dei cori nell'immagine ok" \
+        || (rm -rf /models/pv/karaoke && echo "ATTENZIONE: modello dei cori non incluso nell'immagine"))
 RUN python -c "import mediapipe, cv2, PIL; from mediapipe.tasks.python import vision; print('video ok', mediapipe.__version__, cv2.__version__)"
 
 COPY video.py /video.py

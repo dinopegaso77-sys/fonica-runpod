@@ -32,15 +32,15 @@ def say(msg):
 
 def assets():
     root = "/runpod-volume/huggingface-cache/hub/models--" + REPO.replace("/", "--") + "/snapshots"
-    for d in sorted(glob.glob(root + "/*"), key=os.path.getmtime, reverse=True) + [LOCAL]:
+    for d in ["/models/pv"] + sorted(glob.glob(root + "/*"), key=os.path.getmtime, reverse=True) + [LOCAL]:
         ck, cf = os.path.join(d, SUB, CKPT), os.path.join(d, SUB, CONF)
         if os.path.exists(ck) and os.path.exists(cf):
             return ck, cf
     say("Prima volta su questo worker: scarico il separatore nuovo (circa un minuto)")
     from huggingface_hub import hf_hub_download
     dst = os.path.join(LOCAL, SUB)
-    ck = hf_hub_download(SRC, CKPT, local_dir=dst)
-    cf = hf_hub_download(SRC, CONF, local_dir=dst)
+    ck = hf_hub_download(SRC, CKPT, local_dir=dst, token=False)
+    cf = hf_hub_download(SRC, CONF, local_dir=dst, token=False)
     return ck, cf
 
 

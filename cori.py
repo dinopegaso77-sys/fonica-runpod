@@ -36,7 +36,7 @@ def say(msg):
 
 def assets():
     root = "/runpod-volume/huggingface-cache/hub/models--" + REPO.replace("/", "--") + "/snapshots"
-    for d in sorted(glob.glob(root + "/*"), key=os.path.getmtime, reverse=True) + [LOCAL]:
+    for d in ["/models/pv"] + sorted(glob.glob(root + "/*"), key=os.path.getmtime, reverse=True) + [LOCAL]:
         ck, cf = os.path.join(d, SUB, CKPT), os.path.join(d, SUB, CONF)
         if os.path.exists(ck) and os.path.exists(cf):
             return ck, cf
