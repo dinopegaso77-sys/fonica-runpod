@@ -155,6 +155,9 @@ def main(req_path, out_path):
         lead, back = rest, t
     else:
         lead, back = t, rest
+    # prova vera su RunPod (4/12, «Nel cuore della notte»): con questo modello e queste impostazioni le due parti
+    # uscivano scambiate (voce principale nei cori e viceversa), quindi le inverto
+    lead, back = back, lead
     # controllo: la voce principale è quasi sempre la parte più forte; se è il contrario le ho scambiate
     rl, rb = float(np.sqrt(np.mean(lead ** 2))), float(np.sqrt(np.mean(back ** 2)))
     if rl < rb * 0.35:
